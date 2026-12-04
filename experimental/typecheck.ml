@@ -298,7 +298,7 @@ let rec whnf tm =
       empty_result tm
 ;;
 
-(* IDEA: Consider normalize taking in an env and replacing TmVar with the value in the env? *)
+(* TODO: Change normalize to take in an env and replace a TmVar with the value in the env if there is one *)
 let rec normalize tm =
   let head = whnf tm in
   let tm = head.nr_term in
@@ -494,6 +494,13 @@ let type_synth_terms (p : sourcespan program) =
         For TmIf, when checking the true branch, add (p: So(cond)) to the env.
         This way, extra values can be available for type inference without any extra syntactic sugar
         or runtime erasure. It all just happens during the type inference. I'm a genius btw. *)
+  (* IDEA:
+        Move the insertion of implicit args to not just happen on function application.
+        Potentially consider that anywhere there is an identifier that is a lambda that takes
+        implicit args that metas are instantiated, but this would make rank-2 polymorphism weird.
+        It is probably more likely that in unification, when trying to unify Pi types, if trying to
+        unify implicit args with explicit args, the implicit args should be inserted first. I don't
+        know if this will work but maybe? *)
   let rec infer_type_elab (givens : unit term list) (env : unit term envt) (tm : 'a term) :
       (sourcespan * unit term) infer_result =
     let inf_res =
