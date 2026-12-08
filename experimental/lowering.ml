@@ -37,14 +37,16 @@ let lower_to_terms (p: sourcespan program) : (sourcespan tprogram) =
     | ELet (bindings, body, tag) ->
         begin match bindings with
         | (bind, bind_value, tag) :: rest -> 
-            let name, typ = (
-              match bind with
-              | BName (name, typ, tag) -> name, (Option.map lower_expr typ)
-              | BBlank (tag) -> "_", None
-            ) in
-            TmLet (name, typ, lower_expr bind_value, lower_expr (ELet (rest, body, tag)), tag)
+            begin match bind with
+            | BName (name, typ, tag) -> 
+                let tname, ttyp = name, (Option.map lower_expr typ) in
+                TmLet (tname, ttyp, lower_expr bind_value, lower_expr (ELet (rest, body, tag)), tag)
+            | BBlank (tag) -> lower_expr (ESeq (bind_value, ELet (rest, body, tag), tag))
+            end
         | [] -> lower_expr body
         end
+    | ESeq (t1, t2, tag) ->
+        TmSeq (lower_expr t1, lower_expr t2, tag)
     | EApp (closure, args, tag) ->
         let rec curry_app closure args =
           match args with

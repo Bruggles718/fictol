@@ -19,6 +19,7 @@ type 'a term =
   | TmPi of string * 'a term * 'a term * binder_info * 'a
   | TmLambda of string * 'a term * 'a term * binder_info * 'a
   | TmLet of string * 'a term option * 'a term * 'a term * 'a
+  | TmSeq of 'a term * 'a term * 'a
   | TmApp of 'a term * 'a term * app_boundary * 'a
   | TmPrim1 of prim1 * 'a term * 'a
   | TmPrim2 of prim2 * 'a term * 'a term * 'a
@@ -80,6 +81,7 @@ let rec tag_term (tag : 'a) (tm : 'b term) : 'a term =
   | TmLambda (name, domain, body, binder_info, _) ->
       TmLambda (name, tag_term tag domain, tag_term tag body, binder_info, tag)
   | TmLet (name, typ, value, body, _) -> TmLet (name, Option.map (tag_term tag) typ, tag_term tag value, tag_term tag body, tag)
+  | TmSeq (t1, t2, _) -> TmSeq (tag_term tag t1, tag_term tag t2, tag)
   | TmApp (fn, arg, app_boundary, _) -> TmApp (tag_term tag fn, tag_term tag arg, app_boundary, tag)
   | TmPrim1 (op, arg, _) -> TmPrim1 (op, tag_term tag arg, tag)
   | TmPrim2 (op, lhs, rhs, _) -> TmPrim2 (op, tag_term tag lhs, tag_term tag rhs, tag)
@@ -100,6 +102,7 @@ let rec untag_term (tm : 'a term) : unit term =
   | TmLambda (name, domain, body, binder_info, _) ->
       TmLambda (name, untag_term domain, untag_term body, binder_info, ())
   | TmLet (name, typ, value, body, _) -> TmLet (name, Option.map untag_term typ, untag_term value, untag_term body, ())
+  | TmSeq (t1, t2, _) -> TmSeq (untag_term t1, untag_term t2, ())
   | TmApp (fn, arg, app_boundary, _) -> TmApp (untag_term fn, untag_term arg, app_boundary, ())
   | TmPrim1 (op, arg, _) -> TmPrim1 (op, untag_term arg, ())
   | TmPrim2 (op, lhs, rhs, _) -> TmPrim2 (op, untag_term lhs, untag_term rhs, ())
@@ -118,6 +121,7 @@ let tag_of_term (tm : 'a term) : 'a =
    |TmPi (_, _, _, _, tag)
    |TmLambda (_, _, _, _, tag)
    |TmLet (_, _, _, _, tag)
+   |TmSeq (_, _, tag)
    |TmApp (_, _, _, tag)
    |TmPrim1 (_, _, tag)
    |TmPrim2 (_, _, _, tag)
@@ -138,6 +142,7 @@ let rec map_term (f : 'a term -> 'b term) (tm : 'a term) : 'b term =
     | TmLambda (name, domain, body, binder_info, tag) ->
         TmLambda (name, map_term f domain, map_term f body, binder_info, tag)
     | TmLet (name, typ, value, body, tag) -> TmLet (name, Option.map (map_term f) typ, map_term f value, map_term f body, tag)
+    | TmSeq (t1, t2, tag) -> TmSeq(map_term f t1, map_term f t2, tag)
     | TmApp (fn, arg, app_boundary, tag) -> TmApp (map_term f fn, map_term f arg, app_boundary, tag)
     | TmPrim1 (op, arg, tag) -> TmPrim1 (op, map_term f arg, tag)
     | TmPrim2 (op, lhs, rhs, tag) -> TmPrim2 (op, map_term f lhs, map_term f rhs, tag)
