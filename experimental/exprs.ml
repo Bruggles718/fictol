@@ -48,6 +48,7 @@ and lit =
   | LitChar of char
   (* | Float of float * 'a *)
   | LitBool of bool
+  | LitUnit
 
 and 'a expr =
   | ESeq of 'a expr * 'a expr * 'a

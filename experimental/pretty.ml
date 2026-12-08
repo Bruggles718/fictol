@@ -155,6 +155,7 @@ and string_of_expr_with (depth : int) (print_a : 'a -> string) (e : 'a expr) : s
     | ENumber (n, a) -> Int64.to_string n ^ print_a a
     | EBool (b, a) -> string_of_bool b ^ print_a a
     | ENil a -> "nil " ^ print_a a *)
+    | ELiteral (LitUnit, a) -> "()" ^ print_a a
     | ELiteral (LitString s, a) -> s ^ print_a a
     | ELiteral (LitChar c, a) -> String.of_char c ^ print_a a
     | ELiteral (LitInt (n, suff), a) -> Uint64.to_string n ^ print_a a

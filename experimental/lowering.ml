@@ -51,8 +51,7 @@ let lower_to_terms (p: sourcespan program) : (sourcespan tprogram) =
           | [last] -> TmApp (closure, lower_expr last, End, tag)
           | first :: rest ->
               curry_app (TmApp (closure, lower_expr first, Continue, tag)) rest
-          | [] -> ice "TODO: make a unit literal probably?"
-          (* TmApp (closure, (TmVar ("()", tag)), End, tag) *)
+          | [] -> TmApp (closure, (TmLiteral (LitUnit, tag)), End, tag)
         in
         curry_app (lower_expr closure) args
     | _ -> ice "Unsupported expr"

@@ -517,6 +517,12 @@ let type_synth_terms (p : sourcespan program) =
       (sourcespan * unit term) infer_result =
     let inf_res =
       match tm with
+      | TmLiteral (LitUnit, tag) ->
+          let inferred_type = TmPrimTy (Unit, ()) in
+          { inf_res_subst= [];
+            inf_res_inferred_type= inferred_type;
+            inf_res_residuals= [];
+            inf_res_elaborated_term= TmLiteral (LitUnit, (tag, inferred_type)) }
       | TmLiteral (LitBool b, tag) ->
           let inferred_type = TmPrimTy (Bool, ()) in
           { inf_res_subst= [];
