@@ -14,7 +14,7 @@ let rec tm_free_vars tm =
   | TmLambda (x, a, m, _, tag) | TmPi (x, a, m, _, tag) ->
       tm_free_vars a @ List.filter (( <> ) x) (tm_free_vars m)
   | TmLet (x, a, bound_body, m, tag) ->
-      tm_free_vars a @ tm_free_vars bound_body @ List.filter (( <> ) x) (tm_free_vars m)
+      (if Option.is_some a then tm_free_vars (Option.get a) else []) @ tm_free_vars bound_body @ List.filter (( <> ) x) (tm_free_vars m)
   | TmIf (cond, thn, els, tag) -> tm_free_vars cond @ tm_free_vars thn @ tm_free_vars els
   | TmPrim1 (op, body, tag) -> tm_free_vars body
   | TmPrim2 (op, lhs, rhs, tag) -> tm_free_vars lhs @ tm_free_vars rhs
@@ -29,7 +29,7 @@ let rec tm_meta_vars tm =
   | TmLambda (x, a, m, _, tag) | TmPi (x, a, m, _, tag) ->
       tm_meta_vars a @ List.filter (( <> ) x) (tm_meta_vars m)
   | TmLet (x, a, bound_body, m, tag) ->
-      tm_meta_vars a @ tm_meta_vars bound_body @ List.filter (( <> ) x) (tm_meta_vars m)
+      (if Option.is_some a then tm_meta_vars (Option.get a) else []) @ tm_meta_vars bound_body @ List.filter (( <> ) x) (tm_meta_vars m)
   | TmIf (cond, thn, els, tag) -> tm_meta_vars cond @ tm_meta_vars thn @ tm_meta_vars els
   | TmPrim1 (op, body, tag) -> tm_meta_vars body
   | TmPrim2 (op, lhs, rhs, tag) -> tm_meta_vars lhs @ tm_meta_vars rhs
@@ -43,7 +43,7 @@ let rec binders tm =
   | TmLambda (x, a, m, _, tag) | TmPi (x, a, m, _, tag) ->
       [x] @ binders a @ binders m
   | TmLet (x, a, bound_body, m, tag) ->
-      [x] @ binders a @ binders bound_body @ binders m
+      [x] @ (if Option.is_some a then binders (Option.get a) else []) @ binders bound_body @ binders m
   | TmIf (cond, thn, els, tag) -> binders cond @ binders thn @ binders els
   | TmPrim1 (op, body, tag) -> binders body
   | TmPrim2 (op, lhs, rhs, tag) -> binders lhs @ binders rhs
@@ -65,11 +65,11 @@ let rec subst_vars_in_term x m tm =
   | TmVar (y, tag) when x = y -> tag_term tag m
   | TmApp (m', n, app_boundary, tag) ->
       TmApp (subst_vars_in_term x m m', subst_vars_in_term x m n, app_boundary, tag)
-  | TmLet (y, a, bound_body, n, tag) when x = y -> TmLet (y, subst_vars_in_term x m a, bound_body, n, tag)
+  | TmLet (y, a, bound_body, n, tag) when x = y -> TmLet (y, Option.map (subst_vars_in_term x m) a, bound_body, n, tag)
   | TmLet (y, a, bound_body, n, tag) when List.mem y (tm_free_vars m) ->
       let banlist = tm_free_vars m @ all_vars n in
       subst_vars_in_term x m (rename (freshen banlist y) tm)
-  | TmLet (y, a, bound_body, n, tag) -> TmLet (y, subst_vars_in_term x m a, subst_vars_in_term x m bound_body, subst_vars_in_term x m n, tag)
+  | TmLet (y, a, bound_body, n, tag) -> TmLet (y, Option.map (subst_vars_in_term x m) a, subst_vars_in_term x m bound_body, subst_vars_in_term x m n, tag)
   | TmLambda (y, a, n, binder_info, tag) when x = y ->
       TmLambda (y, subst_vars_in_term x m a, n, binder_info, tag)
   | TmLambda (y, a, n, binder_info, tag) when List.mem y (tm_free_vars m) ->
@@ -107,7 +107,7 @@ let rec subst_metas_in_term x (m : unit term) (tm : 'a term) : 'a term =
   | TmMeta (y, env, tag) when x = y -> tag_term tag m
   | TmApp (m', n, app_boundary, tag) ->
       TmApp (subst_metas_in_term x m m', subst_metas_in_term x m n, app_boundary, tag)
-  | TmLet (y, a, bound_body, n, tag) -> TmLet (y, subst_metas_in_term x m a, subst_metas_in_term x m bound_body, subst_metas_in_term x m n, tag)
+  | TmLet (y, a, bound_body, n, tag) -> TmLet (y, Option.map (subst_metas_in_term x m) a, subst_metas_in_term x m bound_body, subst_metas_in_term x m n, tag)
   | TmLambda (y, a, n, binder_info, tag) ->
       TmLambda (y, subst_metas_in_term x m a, subst_metas_in_term x m n, binder_info, tag)
   | TmPi (y, a, n, binder_info, tag) ->
@@ -127,7 +127,14 @@ let rec alpha_eq tm1 tm2 =
   | TmVar (x, _), TmVar (y, _) -> x = y
   | TmApp (a1, b1, app_boundary1, _), TmApp (a2, b2, app_boundary2, _) ->
       app_boundary1 = app_boundary2 && alpha_eq a1 a2 && alpha_eq b1 b2
-  | TmLet (x1, a1, bound_body1, m1, _), TmLet (x2, a2, bound_body2, m2, _) when x1 = x2 -> alpha_eq a1 a2 && alpha_eq m1 m2 && alpha_eq bound_body1 bound_body2
+  | TmLet (x1, a1, bound_body1, m1, _), TmLet (x2, a2, bound_body2, m2, _) when x1 = x2 -> 
+      (
+        if Option.is_some a1 && Option.is_some a2 then 
+          alpha_eq (Option.get a1) (Option.get a2) 
+        else
+          a1 = a2
+      )
+      && alpha_eq m1 m2 && alpha_eq bound_body1 bound_body2
   | TmLambda (x1, a1, m1, binder_info1, _), TmLambda (x2, a2, m2, binder_info2, _) when x1 = x2 ->
       binder_info1 = binder_info2 && alpha_eq a1 a2 && alpha_eq m1 m2
   | TmPi (x1, a1, m1, binder_info1, _), TmPi (x2, a2, m2, binder_info2, _) when x1 = x2 ->
@@ -175,7 +182,12 @@ let rec collect_metas tm =
   | TmLambda (_, ty, body, _, _) | TmPi (_, ty, body, _, _) ->
       StringSet.union (collect_metas ty) (collect_metas body)
   | TmApp (fn, arg, _, _) -> StringSet.union (collect_metas fn) (collect_metas arg)
-  | TmLet (_, typ, value, body, _) -> StringSet.union (StringSet.union (collect_metas value) (collect_metas body)) (collect_metas typ)
+  | TmLet (_, typ, value, body, _) -> 
+      let tmp = (StringSet.union (collect_metas value) (collect_metas body)) in
+      if Option.is_some typ then
+        StringSet.union tmp (collect_metas (Option.get typ))
+      else
+        tmp
   | TmIf (cond, thn, els, _) ->
       StringSet.union (collect_metas cond) (StringSet.union (collect_metas thn) (collect_metas els))
   | TmPrim1 (_, body, _) -> collect_metas body
@@ -527,7 +539,8 @@ let type_synth_terms (p : sourcespan program) =
             inf_res_inferred_type= inferred_type;
             inf_res_residuals= [];
             inf_res_elaborated_term= TmLiteral (LitInt (n, suffix), (tag, inferred_type)) }
-      | TmLiteral (LitString s, tag) ->
+      (* Will revisit strings when I figure out pointers and arrays *)
+      (* | TmLiteral (LitString s, tag) ->
           let str_len = String.length s in
           let str_len_lit = TmLiteral (LitInt (Uint64.of_int str_len, UIntSuffix U64), ()) in
           let span_var = TmVar ("span", ()) in
@@ -543,7 +556,7 @@ let type_synth_terms (p : sourcespan program) =
           { inf_res_subst= [];
             inf_res_inferred_type= str_typ;
             inf_res_residuals= [];
-            inf_res_elaborated_term= TmLiteral (LitString s, (tag, str_typ)) }
+            inf_res_elaborated_term= TmLiteral (LitString s, (tag, str_typ)) } *)
       | TmUniverse (lvl, tag) ->
           let inferred_type = TmUniverse (lvl + 1, ()) in
           { inf_res_subst= [];
@@ -612,7 +625,13 @@ let type_synth_terms (p : sourcespan program) =
           let b_inf_res = infer_type_elab givens env bound_body in
           let new_env = apply_subst_env b_inf_res.inf_res_subst env in
           let b_typ = apply_subst_term b_inf_res.inf_res_subst b_inf_res.inf_res_inferred_type in
-          let stated_typ = infer_type_elab givens new_env typ in
+          let stated_typ = 
+            if Option.is_some typ then
+              infer_type_elab givens new_env (Option.get typ)
+            else
+              let fresh_meta = TmMeta (gensym "?m", new_env, tag) in
+              infer_type_elab givens new_env fresh_meta 
+          in
           let usubst, uresiduals = unify (untag_term b_typ) (untag_term stated_typ.inf_res_elaborated_term) tag in
           let body_inf_res = infer_type_elab givens new_env body in
           let final_subst = compose_subst usubst body_inf_res.inf_res_subst in
@@ -622,7 +641,7 @@ let type_synth_terms (p : sourcespan program) =
             inf_res_elaborated_term = 
               TmLet(
                 name, 
-                stated_typ.inf_res_elaborated_term, 
+                Some(stated_typ.inf_res_elaborated_term), 
                 b_inf_res.inf_res_elaborated_term, 
                 body_inf_res.inf_res_elaborated_term,
                 (tag, final_typ));
