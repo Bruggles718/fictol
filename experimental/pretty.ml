@@ -127,8 +127,7 @@ and string_of_fun_param print_a fp =
       | Implicit -> "<" ^ inner_str ^ ">"
       | Explicit -> inner_str
       | Auto -> "<auto " ^ inner_str ^ ">"
-      | Constraint -> "<constraint " ^ inner_str ^ ">"
-    )
+      | Constraint -> "<constraint " ^ inner_str ^ ">" )
 
 (* | BTuple (binds, _) -> "(" ^ ExtString.String.join ", " (List.map string_of_bind binds) ^ ")" *)
 

@@ -14,9 +14,13 @@ let rec tm_free_vars tm =
   | TmLambda (x, a, m, _, tag) | TmPi (x, a, m, _, tag) ->
       tm_free_vars a @ List.filter (( <> ) x) (tm_free_vars m)
   | TmLet (x, a, bound_body, m, tag) ->
-      (if Option.is_some a then tm_free_vars (Option.get a) else []) @ tm_free_vars bound_body @ List.filter (( <> ) x) (tm_free_vars m)
-  | TmSeq (t1, t2, tag) ->
-      tm_free_vars t1 @ tm_free_vars t2
+      ( if Option.is_some a then
+          tm_free_vars (Option.get a)
+        else
+          [] )
+      @ tm_free_vars bound_body
+      @ List.filter (( <> ) x) (tm_free_vars m)
+  | TmSeq (t1, t2, tag) -> tm_free_vars t1 @ tm_free_vars t2
   | TmIf (cond, thn, els, tag) -> tm_free_vars cond @ tm_free_vars thn @ tm_free_vars els
   | TmPrim1 (op, body, tag) -> tm_free_vars body
   | TmPrim2 (op, lhs, rhs, tag) -> tm_free_vars lhs @ tm_free_vars rhs
@@ -31,9 +35,13 @@ let rec tm_meta_vars tm =
   | TmLambda (x, a, m, _, tag) | TmPi (x, a, m, _, tag) ->
       tm_meta_vars a @ List.filter (( <> ) x) (tm_meta_vars m)
   | TmLet (x, a, bound_body, m, tag) ->
-      (if Option.is_some a then tm_meta_vars (Option.get a) else []) @ tm_meta_vars bound_body @ List.filter (( <> ) x) (tm_meta_vars m)
-  | TmSeq (t1, t2, tag) ->
-      tm_meta_vars t1 @ tm_meta_vars t2
+      ( if Option.is_some a then
+          tm_meta_vars (Option.get a)
+        else
+          [] )
+      @ tm_meta_vars bound_body
+      @ List.filter (( <> ) x) (tm_meta_vars m)
+  | TmSeq (t1, t2, tag) -> tm_meta_vars t1 @ tm_meta_vars t2
   | TmIf (cond, thn, els, tag) -> tm_meta_vars cond @ tm_meta_vars thn @ tm_meta_vars els
   | TmPrim1 (op, body, tag) -> tm_meta_vars body
   | TmPrim2 (op, lhs, rhs, tag) -> tm_meta_vars lhs @ tm_meta_vars rhs
@@ -44,12 +52,16 @@ let rec tm_meta_vars tm =
 let rec binders tm =
   match tm with
   | TmApp (m, n, app_boundary, tag) -> binders m @ binders n
-  | TmLambda (x, a, m, _, tag) | TmPi (x, a, m, _, tag) ->
-      [x] @ binders a @ binders m
+  | TmLambda (x, a, m, _, tag) | TmPi (x, a, m, _, tag) -> [x] @ binders a @ binders m
   | TmLet (x, a, bound_body, m, tag) ->
-      [x] @ (if Option.is_some a then binders (Option.get a) else []) @ binders bound_body @ binders m
-  | TmSeq (t1, t2, tag) ->
-      binders t1 @ binders t2
+      [x]
+      @ ( if Option.is_some a then
+            binders (Option.get a)
+          else
+            [] )
+      @ binders bound_body
+      @ binders m
+  | TmSeq (t1, t2, tag) -> binders t1 @ binders t2
   | TmIf (cond, thn, els, tag) -> binders cond @ binders thn @ binders els
   | TmPrim1 (op, body, tag) -> binders body
   | TmPrim2 (op, lhs, rhs, tag) -> binders lhs @ binders rhs
@@ -71,13 +83,19 @@ let rec subst_vars_in_term x m tm =
   | TmVar (y, tag) when x = y -> tag_term tag m
   | TmApp (m', n, app_boundary, tag) ->
       TmApp (subst_vars_in_term x m m', subst_vars_in_term x m n, app_boundary, tag)
-  | TmLet (y, a, bound_body, n, tag) when x = y -> TmLet (y, Option.map (subst_vars_in_term x m) a, bound_body, n, tag)
+  | TmLet (y, a, bound_body, n, tag) when x = y ->
+      TmLet (y, Option.map (subst_vars_in_term x m) a, bound_body, n, tag)
   | TmLet (y, a, bound_body, n, tag) when List.mem y (tm_free_vars m) ->
       let banlist = tm_free_vars m @ all_vars n in
       subst_vars_in_term x m (rename (freshen banlist y) tm)
-  | TmLet (y, a, bound_body, n, tag) -> TmLet (y, Option.map (subst_vars_in_term x m) a, subst_vars_in_term x m bound_body, subst_vars_in_term x m n, tag)
-  | TmSeq (t1, t2, tag) ->
-      TmSeq (subst_vars_in_term x m t1, subst_vars_in_term x m t2, tag)
+  | TmLet (y, a, bound_body, n, tag) ->
+      TmLet
+        ( y,
+          Option.map (subst_vars_in_term x m) a,
+          subst_vars_in_term x m bound_body,
+          subst_vars_in_term x m n,
+          tag )
+  | TmSeq (t1, t2, tag) -> TmSeq (subst_vars_in_term x m t1, subst_vars_in_term x m t2, tag)
   | TmLambda (y, a, n, binder_info, tag) when x = y ->
       TmLambda (y, subst_vars_in_term x m a, n, binder_info, tag)
   | TmLambda (y, a, n, binder_info, tag) when List.mem y (tm_free_vars m) ->
@@ -106,7 +124,8 @@ and rename x' binder =
       TmLambda (x', a, subst_vars_in_term x (TmVar (x', tag)) m, binder_info, tag)
   | TmPi (x, a, m, binder_info, tag) ->
       TmPi (x', a, subst_vars_in_term x (TmVar (x', tag)) m, binder_info, tag)
-  | TmLet (x, a, bound_body, m, tag) -> TmLet (x', a, bound_body, subst_vars_in_term x (TmVar (x', tag)) m, tag)
+  | TmLet (x, a, bound_body, m, tag) ->
+      TmLet (x', a, bound_body, subst_vars_in_term x (TmVar (x', tag)) m, tag)
   | _ -> raise (InternalCompilerError "rename term failure: Given non binder")
 ;;
 
@@ -115,9 +134,14 @@ let rec subst_metas_in_term x (m : unit term) (tm : 'a term) : 'a term =
   | TmMeta (y, env, tag) when x = y -> tag_term tag m
   | TmApp (m', n, app_boundary, tag) ->
       TmApp (subst_metas_in_term x m m', subst_metas_in_term x m n, app_boundary, tag)
-  | TmLet (y, a, bound_body, n, tag) -> TmLet (y, Option.map (subst_metas_in_term x m) a, subst_metas_in_term x m bound_body, subst_metas_in_term x m n, tag)
-  | TmSeq (t1, t2, tag) ->
-      TmSeq (subst_metas_in_term x m t1, subst_metas_in_term x m t2, tag)
+  | TmLet (y, a, bound_body, n, tag) ->
+      TmLet
+        ( y,
+          Option.map (subst_metas_in_term x m) a,
+          subst_metas_in_term x m bound_body,
+          subst_metas_in_term x m n,
+          tag )
+  | TmSeq (t1, t2, tag) -> TmSeq (subst_metas_in_term x m t1, subst_metas_in_term x m t2, tag)
   | TmLambda (y, a, n, binder_info, tag) ->
       TmLambda (y, subst_metas_in_term x m a, subst_metas_in_term x m n, binder_info, tag)
   | TmPi (y, a, n, binder_info, tag) ->
@@ -137,14 +161,13 @@ let rec alpha_eq tm1 tm2 =
   | TmVar (x, _), TmVar (y, _) -> x = y
   | TmApp (a1, b1, app_boundary1, _), TmApp (a2, b2, app_boundary2, _) ->
       app_boundary1 = app_boundary2 && alpha_eq a1 a2 && alpha_eq b1 b2
-  | TmLet (x1, a1, bound_body1, m1, _), TmLet (x2, a2, bound_body2, m2, _) when x1 = x2 -> 
-      (
-        if Option.is_some a1 && Option.is_some a2 then 
-          alpha_eq (Option.get a1) (Option.get a2) 
+  | TmLet (x1, a1, bound_body1, m1, _), TmLet (x2, a2, bound_body2, m2, _) when x1 = x2 ->
+      ( if Option.is_some a1 && Option.is_some a2 then
+          alpha_eq (Option.get a1) (Option.get a2)
         else
-          a1 = a2
-      )
-      && alpha_eq m1 m2 && alpha_eq bound_body1 bound_body2
+          a1 = a2 )
+      && alpha_eq m1 m2
+      && alpha_eq bound_body1 bound_body2
   | TmSeq (seq1_t1, seq1_t2, _), TmSeq (seq2_t1, seq2_t2, _) ->
       alpha_eq seq1_t1 seq2_t1 && alpha_eq seq1_t2 seq2_t2
   | TmLambda (x1, a1, m1, binder_info1, _), TmLambda (x2, a2, m2, binder_info2, _) when x1 = x2 ->
@@ -194,14 +217,13 @@ let rec collect_metas tm =
   | TmLambda (_, ty, body, _, _) | TmPi (_, ty, body, _, _) ->
       StringSet.union (collect_metas ty) (collect_metas body)
   | TmApp (fn, arg, _, _) -> StringSet.union (collect_metas fn) (collect_metas arg)
-  | TmLet (_, typ, value, body, _) -> 
-      let tmp = (StringSet.union (collect_metas value) (collect_metas body)) in
+  | TmLet (_, typ, value, body, _) ->
+      let tmp = StringSet.union (collect_metas value) (collect_metas body) in
       if Option.is_some typ then
         StringSet.union tmp (collect_metas (Option.get typ))
       else
         tmp
-  | TmSeq (t1, t2, _) ->
-      StringSet.union (collect_metas t1) (collect_metas t2)
+  | TmSeq (t1, t2, _) -> StringSet.union (collect_metas t1) (collect_metas t2)
   | TmIf (cond, thn, els, _) ->
       StringSet.union (collect_metas cond) (StringSet.union (collect_metas thn) (collect_metas els))
   | TmPrim1 (_, body, _) -> collect_metas body
@@ -230,7 +252,7 @@ let prim2_int_op op l r suff =
 let rec whnf tm =
   match tm with
   | TmLet (x, typ, value, body, _) -> whnf (subst_vars_in_term x value body)
-  | TmSeq (t1, t2, _) -> whnf (t2)
+  | TmSeq (t1, t2, _) -> whnf t2
   | TmApp (fn, arg, app_boundary, tag) ->
       let fn_result = whnf fn in
       let fn' = fn_result.nr_term in
@@ -627,106 +649,98 @@ let type_synth_terms (p : sourcespan program) =
             inf_res_subst= new_subst }
       | TmLambda (bound, bound_type, body, binder_info, tag) ->
           let bound_typ_inf_res = infer_type_elab givens env bound_type in
-          let new_bound_typ = apply_subst_term bound_typ_inf_res.inf_res_subst bound_typ_inf_res.inf_res_elaborated_term in
-          let body_inf_res = 
-            infer_type_elab 
-            givens 
-            (StringMap.add bound (untag_term new_bound_typ) env) 
-            body in
-          let new_subst = compose_subst bound_typ_inf_res.inf_res_subst body_inf_res.inf_res_subst in
+          let new_bound_typ =
+            apply_subst_term bound_typ_inf_res.inf_res_subst
+              bound_typ_inf_res.inf_res_elaborated_term
+          in
+          let body_inf_res =
+            infer_type_elab givens (StringMap.add bound (untag_term new_bound_typ) env) body
+          in
+          let new_subst =
+            compose_subst bound_typ_inf_res.inf_res_subst body_inf_res.inf_res_subst
+          in
           let new_body = apply_subst_term new_subst body_inf_res.inf_res_elaborated_term in
           let body_typ = apply_subst_term new_subst body_inf_res.inf_res_inferred_type in
-          let lam_typ = TmPi(bound, untag_term new_bound_typ, body_typ, binder_info, ()) in
-          {
-            inf_res_elaborated_term = TmLambda (bound, new_bound_typ, new_body, binder_info, (tag, lam_typ));
-            inf_res_residuals = bound_typ_inf_res.inf_res_residuals @ body_inf_res.inf_res_residuals;
-            inf_res_inferred_type = lam_typ;
-            inf_res_subst = new_subst
-          }
+          let lam_typ = TmPi (bound, untag_term new_bound_typ, body_typ, binder_info, ()) in
+          { inf_res_elaborated_term=
+              TmLambda (bound, new_bound_typ, new_body, binder_info, (tag, lam_typ));
+            inf_res_residuals= bound_typ_inf_res.inf_res_residuals @ body_inf_res.inf_res_residuals;
+            inf_res_inferred_type= lam_typ;
+            inf_res_subst= new_subst }
       | TmSeq (t1, t2, tag) ->
           let t1_inf_res = infer_type_elab givens env t1 in
           let new_env = apply_subst_env t1_inf_res.inf_res_subst env in
           let t2_inf_res = infer_type_elab givens new_env t2 in
-          let final_subst =
-            compose_subst t1_inf_res.inf_res_subst t2_inf_res.inf_res_subst
-          in
-          let final_typ =
-            apply_subst_term final_subst t2_inf_res.inf_res_inferred_type
-          in
-          let all_residuals =
-            t1_inf_res.inf_res_residuals @ t2_inf_res.inf_res_residuals
-          in
-          {
-            inf_res_elaborated_term =
-              TmSeq(
-                t1_inf_res.inf_res_elaborated_term,
-                t2_inf_res.inf_res_elaborated_term,
-                (tag, final_typ));
-            inf_res_residuals = all_residuals;
-            inf_res_inferred_type = final_typ;
-            inf_res_subst = final_subst;
-          }
+          let final_subst = compose_subst t1_inf_res.inf_res_subst t2_inf_res.inf_res_subst in
+          let final_typ = apply_subst_term final_subst t2_inf_res.inf_res_inferred_type in
+          let all_residuals = t1_inf_res.inf_res_residuals @ t2_inf_res.inf_res_residuals in
+          { inf_res_elaborated_term=
+              TmSeq
+                ( t1_inf_res.inf_res_elaborated_term,
+                  t2_inf_res.inf_res_elaborated_term,
+                  (tag, final_typ) );
+            inf_res_residuals= all_residuals;
+            inf_res_inferred_type= final_typ;
+            inf_res_subst= final_subst }
       | TmLet (name, typ, bound_body, body, tag) ->
           let b_inf_res = infer_type_elab givens env bound_body in
           let new_env = apply_subst_env b_inf_res.inf_res_subst env in
           let b_typ = apply_subst_term b_inf_res.inf_res_subst b_inf_res.inf_res_inferred_type in
-          let stated_typ = 
+          let stated_typ =
             if Option.is_some typ then
               infer_type_elab givens new_env (Option.get typ)
             else
               let fresh_meta = TmMeta (gensym "?m", new_env, tag) in
-              infer_type_elab givens new_env fresh_meta 
+              infer_type_elab givens new_env fresh_meta
           in
-          let usubst, uresiduals = unify (untag_term b_typ) (untag_term stated_typ.inf_res_elaborated_term) tag in
+          let usubst, uresiduals =
+            unify (untag_term b_typ) (untag_term stated_typ.inf_res_elaborated_term) tag
+          in
           let body_inf_res = infer_type_elab givens new_env body in
           let final_subst = compose_subst usubst body_inf_res.inf_res_subst in
           let final_typ = apply_subst_term final_subst body_inf_res.inf_res_inferred_type in
           let all_residuals = b_inf_res.inf_res_residuals @ body_inf_res.inf_res_residuals in
-          {
-            inf_res_elaborated_term = 
-              TmLet(
-                name, 
-                Some(stated_typ.inf_res_elaborated_term), 
-                b_inf_res.inf_res_elaborated_term, 
-                body_inf_res.inf_res_elaborated_term,
-                (tag, final_typ));
-            inf_res_residuals = all_residuals;
-            inf_res_inferred_type = final_typ;
-            inf_res_subst = final_subst;
-          }
+          { inf_res_elaborated_term=
+              TmLet
+                ( name,
+                  Some stated_typ.inf_res_elaborated_term,
+                  b_inf_res.inf_res_elaborated_term,
+                  body_inf_res.inf_res_elaborated_term,
+                  (tag, final_typ) );
+            inf_res_residuals= all_residuals;
+            inf_res_inferred_type= final_typ;
+            inf_res_subst= final_subst }
       | TmIf (cond, thn, els, tag) ->
           let cond_inf_res = infer_type_elab givens env cond in
           let env = apply_subst_env cond_inf_res.inf_res_subst env in
           let thn_inf_res = infer_type_elab givens env thn in
           let env = apply_subst_env thn_inf_res.inf_res_subst env in
           let els_inf_res = infer_type_elab givens env els in
-          let subst_so_far = compose_subst (compose_subst cond_inf_res.inf_res_subst thn_inf_res.inf_res_subst) els_inf_res.inf_res_subst in
+          let subst_so_far =
+            compose_subst
+              (compose_subst cond_inf_res.inf_res_subst thn_inf_res.inf_res_subst)
+              els_inf_res.inf_res_subst
+          in
           let cond_typ = apply_subst_term subst_so_far cond_inf_res.inf_res_inferred_type in
           let thn_typ = apply_subst_term subst_so_far thn_inf_res.inf_res_inferred_type in
           let els_typ = apply_subst_term subst_so_far els_inf_res.inf_res_inferred_type in
-          let unif_subst1, residuals1 = unify (untag_term cond_typ) (TmPrimTy(Bool, ())) tag in
+          let unif_subst1, residuals1 = unify (untag_term cond_typ) (TmPrimTy (Bool, ())) tag in
           let unif_subst2, residuals2 = unify (untag_term thn_typ) (untag_term els_typ) tag in
           let final_subst = compose_subst (compose_subst subst_so_far unif_subst1) unif_subst2 in
           let final_typ = apply_subst_term final_subst thn_typ in
-          let all_residuals = 
-            cond_inf_res.inf_res_residuals 
-            @ thn_inf_res.inf_res_residuals 
-            @ els_inf_res.inf_res_residuals 
-            @ residuals1
-            @ residuals2
+          let all_residuals =
+            cond_inf_res.inf_res_residuals @ thn_inf_res.inf_res_residuals
+            @ els_inf_res.inf_res_residuals @ residuals1 @ residuals2
           in
-          {
-            inf_res_elaborated_term =
-              TmIf (
-                cond_inf_res.inf_res_elaborated_term,
-                thn_inf_res.inf_res_elaborated_term,
-                els_inf_res.inf_res_elaborated_term,
-                (tag, final_typ)
-              );
-            inf_res_residuals = all_residuals;
-            inf_res_inferred_type = final_typ;
-            inf_res_subst = final_subst;
-          }
+          { inf_res_elaborated_term=
+              TmIf
+                ( cond_inf_res.inf_res_elaborated_term,
+                  thn_inf_res.inf_res_elaborated_term,
+                  els_inf_res.inf_res_elaborated_term,
+                  (tag, final_typ) );
+            inf_res_residuals= all_residuals;
+            inf_res_inferred_type= final_typ;
+            inf_res_subst= final_subst }
       | _ -> failwith "Unsupported term"
     in
     (* insert comp time evaluated ids into inferred type
