@@ -91,6 +91,13 @@ type 'a decl =
   | DClass of string * 'a fun_param list * 'a expr list * 'a fun_sig list * 'a
   | DInstance of 'a fun_param list * 'a expr * 'a method_impl list * 'a
 
+(* IDEA:
+      ImplPrim1 and ImplPrim2 to have a fun sig instead. Also maybe change ImplDecl to
+      just have a fun sig instead too? 
+      This is so there is a single source of truth for what the prim methods actual 
+      behavior is. Then, when type checking and normalizing, I can use this implementation
+      when substituting rather than creating a separate table during type checking.
+      DONT FORGET to update the ImplPrim1 and ImplPrim2 for terms as well. *)
 and 'a method_impl =
   | ImplDecl of 'a decl (* checked + elaborated user-written DFun *)
   | ImplPrim1 of prim1 (* built-in instance: emit this primitive *)

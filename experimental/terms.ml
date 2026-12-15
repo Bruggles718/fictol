@@ -30,6 +30,7 @@ type 'a term =
   | TmMeta of string * unit term envt * 'a
   | TmEvidence of 'a term * 'a
 
+(* Review idea notes in exprs.ml *)
 and 'a term_method_impl =
   | TImplDecl of 'a term
   | TImplPrim1 of prim1 (* built-in instance: emit this primitive *)
